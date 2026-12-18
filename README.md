@@ -9,21 +9,32 @@ An end-to-end classifier that flags illicit Bitcoin transactions for an investig
 
 ## Results at a glance
 
-- **Model:** XGBoost on the dataset's features plus Neo4j graph features, test PR-AUC **0.795**.
-- **Decisions:** at a cost threshold where a missed case costs 10× a false alarm, precision **0.71** and recall **0.74**.
-- **Serving:** FastAPI over Neo4j, a Streamlit dashboard, and a static public demo; p95 API latency under 25 ms.
-
-## What I found
-
-- **Graph neural networks didn't beat XGBoost.** The best GNN (GraphSAGE on local features) reached test PR-AUC 0.58, and engineered graph features added nothing measurable on top of the dataset's own features.
-- **Every model collapsed after a dark-market shutdown at step 43** (F1 0.89 before, 0.03 after). SHAP and adversarial validation show it was a ranking failure: new illicit transactions looked licit in their own features *and* their neighbourhoods.
-- **Retraining on new labels is the fix, not a different model.** Retraining each step lifts F1 after the shutdown from 0.02 to 0.27, once labels for the new pattern exist.
+- **It finds illicit transactions far better than simple baselines.** XGBoost reaches test PR-AUC **0.79**, against **0.065** for random ranking and **0.448** for the best single feature. Of an investigator's 20 alerts per time step, **11** are illicit on average, against **1.5** at random and **7** for the single feature.
+- **Its decisions hold up at a business threshold.** Where a missed case costs 10× a false alarm, the selected model (XGBoost plus Neo4j graph features, test PR-AUC 0.795) flags with precision **0.71** and recall **0.74**.
+- **It explains its own failure.** Every model collapsed after a dark-market shutdown at step 43 (F1 0.89 before, 0.03 after). SHAP and adversarial validation show a ranking failure: the new illicit transactions looked licit in their own features *and* their neighbourhoods. Retraining each step lifts F1 after the shutdown from **0.02 to 0.27**, once labels for the new pattern exist.
+- **It tested whether graph learning helps, and here it doesn't.** The best graph neural network (GraphSAGE on local features) reaches test PR-AUC **0.58**, and engineered graph features add **+0.004**, an interval that includes zero: Elliptic's own aggregated features already summarise each transaction's neighbourhood.
+- **A linear model isn't enough.** Logistic regression (0.23) does worse than the single best feature (0.45), while both tree ensembles reach about 0.79. Heavy-tailed features, or interactions a linear model can't express, are likely causes; neither has been tested.
+- **Serving:** FastAPI over Neo4j, a Streamlit dashboard and a static public demo; p95 API latency under 25 ms.
 
 The research question behind the project: *does graph structure improve illicit-transaction detection over tabular features alone, and does the improvement hold over time?* Design decisions and their justification are in [`docs/decisions.md`](docs/decisions.md).
 
 ## Results
 
-The strongest tabular model against the best of each graph approach, all on the full
+First, the trained models against two reference points that learn almost nothing: random
+ranking, and the single feature that best ranks the training transactions on its own.
+
+<!-- simple-baselines:start -->
+| Model | Test PR-AUC | Precision@20 | Illicit in the top 20 | × random |
+|---|---|---|---|---|
+| Random ranking | 0.065 ± 0.002 | 0.074 ± 0.008 | 1.5 | 1.0× |
+| One-feature rule (b) | 0.448 | 0.362 | 7.2 | 4.9× |
+| Logistic regression (b) | 0.231 | 0.107 | 2.1 | 1.4× |
+| XGBoost (b) | 0.791 ± 0.000 | 0.553 ± 0.003 | 11.1 | 7.4× |
+
+Test steps 35–49, all on feature set (b); mean ± std over seeds (one run for deterministic models). Illicit in the top 20: precision@20 × 20, the average number of real cases among an investigator's 20 alerts per time step. × random: precision@20 divided by random ranking's.
+<!-- simple-baselines:end -->
+
+Then the strongest tabular model against the best of each graph approach, all on the full
 Elliptic feature set (b). Higher PR-AUC is better; an interval that excludes zero means the
 change is larger than step-to-step noise.
 
@@ -54,7 +65,8 @@ collapse analysis and serving latency) are in [`docs/results.md`](docs/results.m
   of the loss and the metrics.
 - **Metrics:** PR-AUC as the primary metric because of class imbalance, plus illicit
   precision, recall and F1, and precision@20 and recall@20 per time step.
-- **Models:** logistic regression, random forest, XGBoost, GCN, GraphSAGE, and a hybrid
+- **Models:** two reference points (random ranking and the best one-feature rule),
+  logistic regression, random forest, XGBoost, GCN, GraphSAGE, and a hybrid
   (GNN embeddings + XGBoost). 3 seeds for every stochastic model, reported as mean ± std.
 - **Feature sets:** (a) the 93 local features; (b) all 165 Elliptic features, local +
   aggregated; (c) local + graph features from Neo4j Graph Data Science (PageRank, Louvain

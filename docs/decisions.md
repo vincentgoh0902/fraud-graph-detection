@@ -645,3 +645,30 @@ cites decision IDs inline; each links to this file once. `PROJECT_BRIEF.md` move
 **What did not change.** No number, run or analysis. A one-off check compared every number
 in the old README with the new README plus `docs/results.md`. Older entries that mention
 "README tables" or "README Findings" now refer to the matching sections of `docs/results.md`.
+
+## D-047: Two reference points: random ranking and the best one-feature rule
+**Context.** Every comparison in the README was between strong models (XGBoost against
+graph features, GNNs and the hybrid), so a reader could not see how much any model adds
+over doing almost nothing. The headline read as "no improvement" even though the model
+itself works well.
+**Decision.** Two reference points run through the same protocol, split and MLflow logging
+as the trained models, on both feature sets:
+- **Random ranking:** a uniform random score per transaction, 3 seeds. Its PR-AUC is about
+  the share of illicit transactions in the period, the floor any model must clear.
+- **One-feature rule:** the single feature, and direction, with the highest PR-AUC on the
+  training rows alone, scored by that feature's raw value. The features are anonymised, so
+  this stands in for the one-threshold rule an analyst might write. It is chosen on
+  training rows only, like a model's parameters; validation and test never enter the
+  choice (tested in `tests/test_simple_baselines.py`). The chosen feature is logged as the
+  run parameters `rule_feature` and `rule_sign`. It is deterministic, so it runs once.
+A generated README table ("against simple baselines") shows test PR-AUC, precision@20, the
+number of illicit cases among the 20 alerts per step, and precision@20 relative to random.
+The existing headline table and comparisons are unchanged.
+**Why these two.** Random is the floor. The one-feature rule is the simplest thing that
+uses the data, and the most honest proxy for a rules-based alert system on anonymised
+features. Together they show what learning adds, which the strong-model comparisons cannot.
+**Observations.** The rule picks the same feature on (a) and (b), so its results are
+identical on both. Random ranking's validation PR-AUC (0.174) is far above its test PR-AUC
+(0.065) because the share of illicit transactions falls in the test period; this is why
+precision@20 is compared against random within the same period, not against a fixed number.
+Logistic regression scores below the one-feature rule on test; why has not been tested.
