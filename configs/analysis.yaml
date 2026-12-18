@@ -51,3 +51,10 @@ comparison:
   seed: 0
 
 models_dir: data/models   # git-ignored; the refitted model is reused by Phase 6
+
+# Phase 8: calibration and decision costs (D-048, D-049), on the analysis run's logged
+# validation and test scores. Fixed before running.
+decision:
+  n_bins: 10                              # equal-width reliability bins (D-048)
+  cost_ratios: [1, 2, 5, 10, 20, 50, 100] # cost of a miss / cost of a false alarm (D-049)
+  fp_cost: 1

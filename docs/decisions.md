@@ -672,3 +672,51 @@ identical on both. Random ranking's validation PR-AUC (0.174) is far above its t
 (0.065) because the share of illicit transactions falls in the test period; this is why
 precision@20 is compared against random within the same period, not against a fixed number.
 Logistic regression scores below the one-feature rule on test; why has not been tested.
+
+## D-048: Calibration measured on the logged scores; equal-width bins; middle band reported
+**Question.** Can the selected model's score be read as a probability, as the dashboard's
+"risk score" invites? Class weighting (`scale_pos_weight`) trains as if the classes were
+balanced, which is expected to inflate scores.
+**Decision.** Measured on the validation and test scores the analysis run already logged
+(the validation-selected XGBoost, refit checked, 3 seeds), so no model is retrained. Three
+methods: the raw score, Platt scaling (logistic regression on the score's logit) and isotonic
+regression, both calibrators fitted on validation (steps 30–34), the same rows that choose
+the thresholds. Test is only measured. Reported per period (validation, before and after the
+shutdown): the mean score against the actual illicit share, ECE and the Brier score.
+**Equal-width bins, an amendment.** The plan said equal-count bins. Looking at the score
+distribution first (no labels used) showed 80–94% of scores below 0.1 (by period) and most of the
+rest above 0.9, so 9 of 10 equal-count bins would sit at a score of about 0. Equal-width
+bins are used instead, with each bin's size shown in the figure.
+**Middle band.** ECE weights each bin by its size, so it is dominated by the two end bins,
+which are accurate. The band 0.1–0.9 holds few transactions but is where a threshold
+decides, so its mean score and illicit share are reported separately.
+**What it found.** Raw scores are close to calibrated on average (validation ECE 0.008;
+test 0.028), but in the middle band before the shutdown they overstate risk about 3× (mean
+score 0.36 against an illicit share of 0.11), the expected effect of class weighting.
+Isotonic calibration halves that (1.6×) and lowers test ECE to 0.019. After the shutdown,
+the middle band is off by 15× or more with or without calibration, and calibrated scores
+*understate* the overall illicit share, because the new illicit transactions score near 0
+(the ranking failure of D-037); no calibrator can fix a ranking.
+**Scope.** Probabilities are P(illicit | labelled); unknown-label transactions cannot be
+checked. Calibration does not change the served model or any reported threshold.
+
+## D-049: The cost of errors is an assumption, so the cost ratio is swept
+**Framing.** The model predicts whether a transaction is illicit. The decision it drives is
+which transactions an investigator reviews. A false alarm costs review time; a miss lets
+laundered funds through and carries regulatory exposure. The brief fixes a miss at 10× a
+false alarm; that ratio is not measured anywhere, so it is varied: 1, 2, 5, 10, 20, 50, 100.
+**Policies compared on test** (each threshold chosen on validation, never on test):
+the threshold that minimises cost on validation counts (as the main results do); flag when
+the isotonic-calibrated probability exceeds 1/(1 + ratio), the decision-theory threshold,
+valid only for calibrated probabilities; a fixed queue of the top 20 per step; and flag
+nothing, the cost every policy is measured against ("cost saved").
+**What it found.** The calibrated 1/(1 + ratio) threshold gives almost the same decisions
+as the count-based one at every ratio, so with calibrated scores the threshold can be set
+from the costs directly. Raising the ratio buys recall slowly (about 0.71 at 1× to 0.80 at
+50×) and stops changing above 50×, while alerts grow fast. At 10× the policy raises about
+76 labelled alerts per step, nearly four times the 20-alert review capacity assumed for
+precision@20 (D-004); a top-20 queue catches only about 16% of illicit transactions. So
+review capacity, not the cost ratio, is the binding constraint. After the shutdown every
+policy costs more than flagging nothing.
+**Limits.** Alerts count labelled transactions only (D-015), so a real queue would be
+longer. The costs are relative; no money figure is implied.

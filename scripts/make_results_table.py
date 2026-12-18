@@ -19,6 +19,8 @@ docs/results.md:
                     docs/figures/per_step_f1.png
     findings        the tables and figures of the latest analysis run
                     (scripts/run_analysis.py, D-033)
+    decision        calibration and decision costs of the latest decision run
+                    (scripts/run_decision_analysis.py, D-048, D-049)
     latency         the latest latency run per graph backend (scripts/measure_latency.py)
 
 Image links are written relative to the file they appear in. The blocks carry no decision IDs:
@@ -32,14 +34,17 @@ import mlflow
 import numpy as np
 import pandas as pd
 
+from fraudgraph.analysis import decision_report
 from fraudgraph.analysis import report as findings
 from fraudgraph.analysis.explain import feature_group
 from fraudgraph.config import REPO_ROOT, load_config, load_experiment_config
 from fraudgraph.evaluation.compare import paired_step_bootstrap
 from fraudgraph.evaluation.plots import (
+    cost_sweep_figure,
     group_shares_figure,
     illicit_scores_figure,
     per_step_f1_figure,
+    reliability_figure,
     retrain_figure,
     top_features_figure,
 )
@@ -297,6 +302,59 @@ def findings_block(k: int) -> str | None:
     )
 
 
+def decision_blocks(k: int) -> tuple[str, str] | None:
+    """Calibration and cost tables of the latest decision run: (results.md, README) blocks."""
+    cfg = load_config("analysis")
+    setup_tracking(cfg["experiment"])
+    runs = mlflow.search_runs(experiment_names=[cfg["experiment"]],
+                              filter_string="tags.role = 'decision'")  # fmt: skip
+    if runs.empty:
+        return None
+    run = runs.sort_values("tags.run_group").iloc[-1]
+    root = Path(mlflow.artifacts.download_artifacts(run_id=run["run_id"]))
+
+    def t(name: str) -> pd.DataFrame:
+        return pd.read_csv(root / "decision" / name, index_col=0)
+
+    calib, rel, sweep = t("calibration.csv"), t("reliability.csv"), t("cost_sweep.csv")
+    figures = REPO_ROOT / "docs" / "figures"
+    reliability_figure(rel, 0, figures / "reliability.png")
+    cost_sweep_figure(sweep, k, figures / "cost_sweep.png")
+    ratio = 10
+    full = (
+        f"Decision run `{run['tags.run_group']}`, on the validation and test scores of analysis "
+        f"run `{run['params.source_analysis_run_group']}` (XGBoost on "
+        f"{FEATURE_NAMES[run['tags.feature_set']]}, the validation-selected model). Labelled "
+        "transactions only; mean over 3 seeds. Calibrators are fitted on validation (steps "
+        "30–34), so validation rows are in-sample for them.\n\n"
+        "Does a score of 0.8 mean an 80% chance of being illicit?\n\n"
+        "**Calibration per period** (ECE: 10 equal-width bins, gap between mean score and "
+        "illicit share weighted by bin size; Brier: mean squared error of the score)\n\n"
+        + decision_report.calibration_table(calib)
+        + "\n\n![Reliability diagram](figures/reliability.png)\n\n"
+        "Most transactions score near 0 or 1, where the scores are accurate, so ECE is small. "
+        "The scores in between are where a threshold decides, and there the raw score "
+        "overstates risk.\n\n"
+        "**The middle band** (bins pooled, weighted by size)\n\n"
+        + decision_report.middle_band_table(rel)
+        + "\n\nHow the decisions change with the assumed cost of a miss.\n\n"
+        "**Cost sweep** (test steps 35–49; thresholds from validation; cost saved: share of the "
+        "flag-nothing cost avoided; alerts count labelled transactions only, so a real queue "
+        "would be longer)\n\n"
+        + decision_report.cost_sweep_table(sweep, k)
+        + "\n\n![Cost sweep](figures/cost_sweep.png)\n\n"
+        f"**Before and after the shutdown, at {ratio}×**\n\n"
+        + decision_report.period_cost_table(sweep, ratio, k)
+    )
+    short = (
+        decision_report.readme_table(sweep, k)
+        + f"\n\nTest steps 35–49, threshold chosen on validation for each cost ratio; mean over "
+        f"3 seeds. Alerts count labelled transactions only. Decision run "
+        f"`{run['tags.run_group']}`."
+    )
+    return full, short
+
+
 def latency_block() -> str | None:
     """The latest latency run of each backend, as one table."""
     lat = load_config("serving")["latency"]
@@ -398,6 +456,11 @@ def main() -> int:
     if block is not None:
         text = replace_between_markers(text, block, "findings")
         print(block)
+    blocks = decision_blocks(k)
+    if blocks is not None:
+        text = replace_between_markers(text, blocks[0], "decision")
+        readme_text = replace_between_markers(readme_text, blocks[1], "decision")
+        print(blocks[0])
     block = latency_block()
     if block is not None:
         text = replace_between_markers(text, block, "latency")
