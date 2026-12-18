@@ -1,7 +1,7 @@
 #!/bin/sh
 # Smoke test for the built site (Phase 7, D-045): serve build/site under the same sub-path
 # GitHub Pages uses, load it in headless Chrome, and check the first screen rendered:
-# the title, the F1 chart and the tour's buttons. No extra dependencies: GitHub's Ubuntu
+# the title, the caught/missed chart and the walk-through's buttons. No extra dependencies: GitHub's Ubuntu
 # runners ship Chrome, and Python serves the files.
 set -eu
 cd "$(dirname "$0")/.."
@@ -29,7 +29,9 @@ check() {  # check <hash route> <text expected in the rendered page>...
   echo "ok   $url"
 }
 
-check "/" "Investigating Bitcoin transactions flagged as illicit" "Illicit F1 per time step" \
-  "Open the top alert" "CC BY-NC-ND 4.0"
-check "/alerts/40" "Alert queue" "Risk score"
-check "/patterns/43" "Communities with the most flagged transactions"
+check "/" "A fraud model that works until the fraud changes" "Labelled illicit transactions" \
+  "Open the alert" "CC BY-NC-ND 4.0"
+check "/alerts/43" "Alert queue, step 43" "Risk score" "After the dark-market shutdown"
+check "/tx/96928334?step=40" "Transaction 96928334" "Why this score" "Who it transacts with"
+# The Patterns view was removed (D-050); old links must still land somewhere useful.
+check "/patterns/43" "Alert queue, step 43"

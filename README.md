@@ -217,8 +217,8 @@ Full tables, the reliability diagram and the cost sweep are in
 ## Demo
 
 **[https://vincentgoh0902.github.io/fraud-graph-detection/](https://vincentgoh0902.github.io/fraud-graph-detection/)**:
-the guided tour, the alert queue, transaction detail with SHAP and the payment neighbourhood,
-and communities. It works on a phone, needs no backend, and never sleeps. It shows the
+an overview of what the model catches and misses in each test step, the alert queue for any
+step, and transaction detail with SHAP and the payment neighbourhood. It works on a phone, needs no backend, and never sleeps. It shows the
 dashboard's views on a public subset: scores and SHAP values for steps 35–49, and payment
 edges only around each step's top 20 alerts. It has no features, no labels and no full edge
 list. Paths and fan-in need the whole graph, so they are full-stack only.
@@ -236,7 +236,7 @@ leak check fails the build on any label, any feature column, any unknown field o
 outside the shipped subset.
 
 **Small.** Plain HTML, CSS and JavaScript modules with no framework and no runtime
-dependencies. The first screen loads 40 KB, 15 KB gzipped. A step's alert file is at most
+dependencies. The first screen loads 56 KB, 20 KB gzipped. A step's alert file is at most
 15 KB gzipped, and a transaction's SHAP shard about 44 KB, fetched when opened. The
 neighbourhood graph is SVG with node positions computed at build time.
 
