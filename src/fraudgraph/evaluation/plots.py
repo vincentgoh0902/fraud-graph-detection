@@ -222,3 +222,79 @@ def retrain_figure(per_step: pd.DataFrame, path: Path) -> None:
         a.grid(axis="y", color="#e6e5e0", lw=0.8)
         _style(a)
     _save(fig, path)
+
+
+CAL_LABELS = {"raw": "Raw score", "platt": "Platt scaling", "isotonic": "Isotonic"}
+
+
+def reliability_figure(rel: pd.DataFrame, seed: int, path: Path) -> None:
+    """Mean score against actual illicit share per score bin, before and after the shutdown.
+
+    One panel per test period; points on the diagonal are calibrated. Calibrators were fitted
+    on validation. The bar panel under each shows how many transactions each bin holds (log
+    scale): most sit in the bottom and top bins, which is why ECE can be small while the
+    middle bins are far off.
+    """
+    periods = {"before": "Test before the shutdown (35–42)", "after": "Test after (43–49)"}
+    fig, axes = plt.subplots(2, 2, figsize=(10, 5.8), sharex=True,
+                             gridspec_kw={"height_ratios": [3, 1]}, facecolor=SURFACE)  # fmt: skip
+    for j, (period, title) in enumerate(periods.items()):
+        ax, ax_n = axes[0, j], axes[1, j]
+        ax.plot([0, 1], [0, 1], color=MUTED, lw=1, ls="--", label="Perfectly calibrated")
+        for i, method in enumerate(CAL_LABELS):
+            r = rel[(rel["seed"] == seed) & (rel["period"] == period) & (rel["method"] == method)]
+            ax.plot(r["mean_pred"], r["frac_illicit"], color=SERIES_COLORS[i], lw=1.6,
+                    marker=MARKERS[i], ms=5, label=CAL_LABELS[method])  # fmt: skip
+        raw = rel[(rel["seed"] == seed) & (rel["period"] == period) & (rel["method"] == "raw")]
+        ax_n.bar(raw["bin_lo"] + 0.05, raw["n"], width=0.08, color=MUTED)
+        ax_n.set_yscale("log")
+        ax.set_xlim(0, 1)
+        ax.set_ylim(0, 1.02)
+        ax.set_title(title, color=TEXT, loc="left", fontsize=10)
+        ax_n.set_xlabel("Mean score in bin", color=TEXT_2)
+        if j == 0:
+            ax.set_ylabel("Actually illicit", color=TEXT_2)
+            ax_n.set_ylabel("Transactions\n(raw bins)", color=TEXT_2)
+            ax.legend(loc="upper left", frameon=False, fontsize=8.5, labelcolor=TEXT_2)
+        for a in (ax, ax_n):
+            a.grid(axis="y", color="#e6e5e0", lw=0.8)
+            _style(a)
+    fig.suptitle(f"Does a score mean what it says? (seed {seed}, 10 equal-width bins)",
+                 color=TEXT, x=0.01, ha="left")  # fmt: skip
+    _save(fig, path)
+
+
+def cost_sweep_figure(sweep: pd.DataFrame, k: int, path: Path) -> None:
+    """Precision, recall and alerts per step as the assumed cost of a miss rises (test 35-49,
+    threshold from validation counts, mean over seeds), against a fixed top-k queue."""
+    m = (
+        sweep[sweep["period"] == "test"]
+        .groupby(["policy", "ratio"])[["precision", "recall", "alerts_per_step"]]
+        .mean()
+    )
+    v, t = m.loc["validation threshold"], m.loc["top k"]
+    fig, (ax, ax_a) = plt.subplots(1, 2, figsize=(10, 4), facecolor=SURFACE)
+    for i, col in enumerate(("precision", "recall")):
+        ax.plot(v.index, v[col], color=SERIES_COLORS[i], lw=2, marker=MARKERS[i], ms=5,
+                label=f"{col.capitalize()}, cost threshold")  # fmt: skip
+        ax.axhline(t[col].iloc[0], color=SERIES_COLORS[i], lw=1.2, ls=":",
+                   label=f"{col.capitalize()}, top {k} per step")  # fmt: skip
+    ax.set_ylim(0, 1.05)
+    ax.set_ylabel("Test precision / recall", color=TEXT_2)
+    ax.legend(loc="lower left", frameon=False, fontsize=8, labelcolor=TEXT_2)
+    ax_a.plot(v.index, v["alerts_per_step"], color=SERIES_COLORS[2], lw=2, marker=MARKERS[2],
+              ms=5, label="Cost threshold")  # fmt: skip
+    ax_a.axhline(k, color=TEXT_2, lw=1.2, ls=":", label=f"Review capacity ({k} per step)")
+    ax_a.set_ylim(0, None)
+    ax_a.set_ylabel("Labelled alerts per step", color=TEXT_2)
+    ax_a.legend(loc="upper left", frameon=False, fontsize=8, labelcolor=TEXT_2)
+    for a in (ax, ax_a):
+        a.set_xscale("log")
+        a.set_xticks(v.index, [f"{r:g}×" for r in v.index])
+        a.minorticks_off()
+        a.set_xlabel("Cost of a miss / cost of a false alarm", color=TEXT_2)
+        a.grid(axis="y", color="#e6e5e0", lw=0.8)
+        _style(a)
+    fig.suptitle("What the assumed cost ratio changes (test steps 35–49, mean over 3 seeds)",
+                 color=TEXT, x=0.01, ha="left")  # fmt: skip
+    _save(fig, path)

@@ -10,7 +10,7 @@ An end-to-end classifier that flags illicit Bitcoin transactions for an investig
 ## Results at a glance
 
 - **It finds illicit transactions far better than simple baselines.** XGBoost reaches test PR-AUC **0.79**, against **0.065** for random ranking and **0.448** for the best single feature. Of an investigator's 20 alerts per time step, **11** are illicit on average, against **1.5** at random and **7** for the single feature.
-- **Its decisions hold up at a business threshold.** Where a missed case costs 10× a false alarm, the selected model (XGBoost plus Neo4j graph features, test PR-AUC 0.795) flags with precision **0.71** and recall **0.74**.
+- **Its decisions hold up at a business threshold.** Where a missed case costs 10× a false alarm, the selected model (XGBoost plus Neo4j graph features, test PR-AUC 0.795) flags with precision **0.71** and recall **0.74**. That raises about **76** alerts per time step, nearly four times an investigator's assumed 20, so review capacity binds before the cost ratio does. Its scores are close to probabilities on average, but overstate risk about **3×** between 0.1 and 0.9; isotonic calibration halves that.
 - **It explains its own failure.** Every model collapsed after a dark-market shutdown at step 43 (F1 0.89 before, 0.03 after). SHAP and adversarial validation show a ranking failure: the new illicit transactions looked licit in their own features *and* their neighbourhoods. Retraining each step lifts F1 after the shutdown from **0.02 to 0.27**, once labels for the new pattern exist.
 - **It tested whether graph learning helps, and here it doesn't.** The best graph neural network (GraphSAGE on local features) reaches test PR-AUC **0.58**, and engineered graph features add **+0.004**, an interval that includes zero: Elliptic's own aggregated features already summarise each transaction's neighbourhood.
 - **A linear model isn't enough.** Logistic regression (0.23) does worse than the single best feature (0.45), while both tree ensembles reach about 0.79. Heavy-tailed features, or interactions a linear model can't express, are likely causes; neither has been tested.
@@ -176,6 +176,44 @@ clock features appear in it for that reason alone. Recall@20 is capped when a st
 already drift on validation (median PSI 0.46), which fits the known limitation of using
 predicted rather than true neighbour labels, but cannot be separated from real change here.
 
+## Decisions and calibration
+
+**The decision.** The model decides which transactions an investigator reviews. A false alarm
+costs review time; a miss lets laundered funds through. The brief assumes a miss costs 10× a
+false alarm, but nobody measured that, so the analysis varies it
+([D-049](docs/decisions.md#d-049-the-cost-of-errors-is-an-assumption-so-the-cost-ratio-is-swept)).
+
+<!-- decision:start -->
+| A miss costs | Alerts per step | Precision | Recall |
+|---|---|---|---|
+| 2× | 65 | 0.81 | 0.73 |
+| 10× | 76 | 0.70 | 0.74 |
+| 50× | 194 | 0.30 | 0.80 |
+| Top 20 per step (any ratio) | 20 | 0.56 | 0.16 |
+
+Test steps 35–49, threshold chosen on validation for each cost ratio; mean over 3 seeds. Alerts count labelled transactions only. Decision run `20261218-113552`.
+<!-- decision:end -->
+
+- **Review capacity binds before the cost ratio does.** At 10× the threshold raises about 76
+  labelled alerts per step, nearly four times the 20 an investigator is assumed to review. A
+  top-20 queue keeps precision but catches only about one illicit case in six.
+- **Raising the cost of a miss buys little recall.** From 1× to 50×, recall rises from 0.71 to
+  0.80 while alerts more than triple; above 50× nothing changes.
+- **The scores are close to probabilities on average, but not in the middle.** Expected
+  calibration error is small (0.028 on test) because most scores sit near 0 or 1, where they
+  are accurate. Before the shutdown, scores between 0.1 and 0.9 overstate risk about 3×
+  (mean score 0.36, actually illicit 0.11), the expected cost of class weighting. Isotonic
+  calibration on validation halves that (1.6×) and lowers test ECE to 0.019.
+- **With calibrated scores the threshold follows from the costs.** Flagging above
+  1/(1 + ratio) gives almost the same decisions as the threshold tuned on validation, at
+  every ratio.
+- **Calibration cannot fix the collapse.** After the shutdown the calibrated scores
+  understate the illicit share, because the new illicit transactions score near 0.
+
+Full tables, the reliability diagram and the cost sweep are in
+[`docs/results.md`](docs/results.md#calibration-and-decision-costs)
+([D-048](docs/decisions.md#d-048-calibration-measured-on-the-logged-scores-equal-width-bins-middle-band-reported)).
+
 ## Demo
 
 **[https://vincentgoh0902.github.io/fraud-graph-detection/](https://vincentgoh0902.github.io/fraud-graph-detection/)**:
@@ -287,6 +325,7 @@ uv run python scripts/run_experiment.py --config graph_features
 uv run python scripts/run_experiment.py --config gnn
 uv run python scripts/run_experiment.py --config hybrid         # a separate process: torch and XGBoost cannot share one
 uv run python scripts/run_analysis.py                           # the collapse analysis
+uv run python scripts/run_decision_analysis.py                  # calibration and cost sweep
 uv run python scripts/make_results_table.py                     # README and docs/results.md tables and figures
 ```
 

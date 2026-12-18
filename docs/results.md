@@ -14,6 +14,7 @@ features (local + aggregated), (c) local + graph features.
 - [Graph features](#graph-features)
 - [GNNs and hybrid](#gnns-and-hybrid)
 - [The dark-market collapse, in full](#the-dark-market-collapse-in-full)
+- [Calibration and decision costs](#calibration-and-decision-costs)
 - [Serving latency](#serving-latency)
 
 ## Data exploration
@@ -466,6 +467,72 @@ What retraining on each new step's labels would have recovered.
 
 </details>
 <!-- findings:end -->
+
+## Calibration and decision costs
+
+Whether the selected model's scores can be read as probabilities (D-048), and what its
+decisions cost under different assumptions about the cost of a miss (D-049). Both use the
+validation and test scores the analysis run logged; no model is retrained.
+
+<!-- decision:start -->
+Decision run `20261218-113552`, on the validation and test scores of analysis run `20261021-015826` (XGBoost on (b) + graph, the validation-selected model). Labelled transactions only; mean over 3 seeds. Calibrators are fitted on validation (steps 30–34), so validation rows are in-sample for them.
+
+Does a score of 0.8 mean an 80% chance of being illicit?
+
+**Calibration per period** (ECE: 10 equal-width bins, gap between mean score and illicit share weighted by bin size; Brier: mean squared error of the score)
+
+| Period | Illicit share | Method | Mean score | ECE | Brier |
+|---|---|---|---|---|---|
+| Validation (30–34) (calibrators fitted here) | 0.168 | Raw score | 0.176 | 0.008 | 0.0086 |
+| Validation (30–34) (calibrators fitted here) | 0.168 | Platt scaling | 0.168 | 0.004 | 0.0074 |
+| Validation (30–34) (calibrators fitted here) | 0.168 | Isotonic | 0.168 | 0.000 | 0.0068 |
+| Test before (35–42) | 0.092 | Raw score | 0.099 | 0.020 | 0.0206 |
+| Test before (35–42) | 0.092 | Platt scaling | 0.089 | 0.014 | 0.0176 |
+| Test before (35–42) | 0.092 | Isotonic | 0.088 | 0.013 | 0.0171 |
+| Test after (43–49) | 0.025 | Raw score | 0.029 | 0.040 | 0.0366 |
+| Test after (43–49) | 0.025 | Platt scaling | 0.017 | 0.033 | 0.0317 |
+| Test after (43–49) | 0.025 | Isotonic | 0.016 | 0.029 | 0.0305 |
+
+![Reliability diagram](figures/reliability.png)
+
+Most transactions score near 0 or 1, where the scores are accurate, so ECE is small. The scores in between are where a threshold decides, and there the raw score overstates risk.
+
+**The middle band** (bins pooled, weighted by size)
+
+| Period | Method | Transactions scored 0.1–0.9 | Their mean score | Actually illicit | Overstatement |
+|---|---|---|---|---|---|
+| Test before (35–42) | Raw score | 5.1% | 0.360 | 0.112 | 3.2× |
+| Test before (35–42) | Isotonic | 2.4% | 0.448 | 0.274 | 1.6× |
+| Test after (43–49) | Raw score | 6.0% | 0.336 | 0.023 | 14.9× |
+| Test after (43–49) | Isotonic | 2.3% | 0.397 | 0.022 | 17.7× |
+
+How the decisions change with the assumed cost of a miss.
+
+**Cost sweep** (test steps 35–49; thresholds from validation; cost saved: share of the flag-nothing cost avoided; alerts count labelled transactions only, so a real queue would be longer)
+
+| Miss costs | Threshold | Precision | Recall | Alerts per step | Cost saved | Calibrated 1/(1+ratio): precision / recall | Top 20 per step: cost saved |
+|---|---|---|---|---|---|---|---|
+| 1× | 0.791 | 0.898 | 0.713 | 57 | 63% | 0.891 / 0.716 | 3% |
+| 2× | 0.586 | 0.813 | 0.726 | 65 | 64% | 0.812 / 0.726 | 10% |
+| 5× | 0.475 | 0.759 | 0.732 | 70 | 69% | 0.753 / 0.732 | 13% |
+| 10× | 0.385 | 0.705 | 0.737 | 76 | 71% | 0.702 / 0.738 | 14% |
+| 20× | 0.132 | 0.526 | 0.757 | 104 | 72% | 0.505 / 0.758 | 15% |
+| 50× | 0.019 | 0.298 | 0.797 | 194 | 76% | 0.298 / 0.797 | 15% |
+| 100× | 0.019 | 0.298 | 0.797 | 194 | 78% | 0.297 / 0.797 | 15% |
+
+![Cost sweep](figures/cost_sweep.png)
+
+**Before and after the shutdown, at 10×**
+
+| Period | Policy | Precision | Recall | Alerts per step | Cost saved |
+|---|---|---|---|---|---|
+| Test before (35–42) | Threshold from validation counts | 0.818 | 0.868 | 122 | 85% |
+| Test before (35–42) | Calibrated, flag above 1/(1+ratio) | 0.815 | 0.868 | 122 | 85% |
+| Test before (35–42) | Top 20 per step | 1.000 | 0.175 | 20 | 18% |
+| Test after (43–49) | Threshold from validation counts | 0.033 | 0.034 | 24 | -6% |
+| Test after (43–49) | Calibrated, flag above 1/(1+ratio) | 0.033 | 0.034 | 25 | -6% |
+| Test after (43–49) | Top 20 per step | 0.062 | 0.051 | 20 | -3% |
+<!-- decision:end -->
 
 ## Serving latency
 
