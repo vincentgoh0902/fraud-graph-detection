@@ -67,9 +67,13 @@ How well each tabular model ranks illicit transactions above licit ones on the t
 
 | Model | Features | Seeds | Val PR-AUC | Test PR-AUC | Precision@20 | Recall@20 |
 |---|---|---|---|---|---|---|
+| Random ranking | (a) local | 3 | 0.174 ± 0.008 | 0.065 ± 0.002 | 0.074 ± 0.008 | 0.032 ± 0.023 |
+| One-feature rule | (a) local | 1 | 0.422 | 0.448 | 0.362 | 0.122 |
 | Logistic regression | (a) local | 1 | 0.836 | 0.267 | 0.133 | 0.083 |
 | Random forest | (a) local | 3 | 0.989 ± 0.000 | 0.781 ± 0.001 | 0.543 ± 0.000 | 0.176 ± 0.000 |
 | XGBoost | (a) local | 3 | 0.988 ± 0.000 | 0.778 ± 0.003 | 0.550 ± 0.000 | 0.181 ± 0.001 |
+| Random ranking | (b) local + aggregated | 3 | 0.174 ± 0.008 | 0.065 ± 0.002 | 0.074 ± 0.008 | 0.032 ± 0.023 |
+| One-feature rule | (b) local + aggregated | 1 | 0.422 | 0.448 | 0.362 | 0.122 |
 | Logistic regression | (b) local + aggregated | 1 | 0.770 | 0.231 | 0.107 | 0.074 |
 | Random forest | (b) local + aggregated | 3 | 0.990 ± 0.000 | 0.786 ± 0.004 | 0.545 ± 0.002 | 0.177 ± 0.001 |
 | XGBoost | (b) local + aggregated | 3 | 0.990 ± 0.001 | 0.791 ± 0.000 | 0.553 ± 0.003 | 0.182 ± 0.002 |
@@ -80,9 +84,13 @@ What its decisions look like once a threshold tuned on validation turns scores i
 
 | Model | Features | Seeds | Precision | Recall | F1 | Precision (cost) | Recall (cost) | F1 (cost) |
 |---|---|---|---|---|---|---|---|---|
+| Random ranking | (a) local | 3 | 0.065 ± 0.000 | 0.944 ± 0.053 | 0.122 ± 0.000 | 0.065 ± 0.000 | 0.999 ± 0.001 | 0.122 ± 0.000 |
+| One-feature rule | (a) local | 1 | 0.558 | 0.650 | 0.600 | 0.078 | 0.983 | 0.144 |
 | Logistic regression | (a) local | 1 | 0.442 | 0.641 | 0.523 | 0.199 | 0.804 | 0.319 |
 | Random forest | (a) local | 3 | 0.782 ± 0.031 | 0.725 ± 0.007 | 0.752 ± 0.011 | 0.573 ± 0.022 | 0.748 ± 0.002 | 0.649 ± 0.014 |
 | XGBoost | (a) local | 3 | 0.775 ± 0.012 | 0.713 ± 0.003 | 0.742 ± 0.007 | 0.459 ± 0.089 | 0.763 ± 0.018 | 0.569 ± 0.065 |
+| Random ranking | (b) local + aggregated | 3 | 0.065 ± 0.000 | 0.944 ± 0.053 | 0.122 ± 0.000 | 0.065 ± 0.000 | 0.999 ± 0.001 | 0.122 ± 0.000 |
+| One-feature rule | (b) local + aggregated | 1 | 0.558 | 0.650 | 0.600 | 0.078 | 0.983 | 0.144 |
 | Logistic regression | (b) local + aggregated | 1 | 0.276 | 0.706 | 0.396 | 0.177 | 0.835 | 0.292 |
 | Random forest | (b) local + aggregated | 3 | 0.886 ± 0.032 | 0.710 ± 0.006 | 0.788 ± 0.014 | 0.592 ± 0.048 | 0.740 ± 0.001 | 0.657 ± 0.030 |
 | XGBoost | (b) local + aggregated | 3 | 0.841 ± 0.009 | 0.731 ± 0.001 | 0.782 ± 0.003 | 0.688 ± 0.109 | 0.743 ± 0.007 | 0.711 ± 0.055 |

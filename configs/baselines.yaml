@@ -14,6 +14,12 @@ evaluation:
 # selected by mean validation PR-AUC. Simpler settings are listed first because
 # exact ties keep the earlier one.
 models:
+  # Reference points, not trained models (D-047). Nothing to tune, so the grid is empty.
+  random:
+    grid: {}
+  one_feature_rule:
+    deterministic: true   # picks the same feature for any seed: one run
+    grid: {}
   logreg:
     deterministic: true   # lbfgs: same result for any seed, so one run (D-006)
     grid:

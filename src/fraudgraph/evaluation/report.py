@@ -5,6 +5,8 @@ import re
 import pandas as pd
 
 MODEL_NAMES = {
+    "random": "Random ranking",
+    "one_feature_rule": "One-feature rule",
     "logreg": "Logistic regression",
     "random_forest": "Random forest",
     "xgboost": "XGBoost",
@@ -279,6 +281,49 @@ def headline_table(
                 _interval(intervals[key], "pr_auc"),
                 f"{intervals[key]['share_positive']:.0%}",
             ]
+        lines.append("| " + " | ".join(cells) + " |")
+    return "\n".join(lines)
+
+
+# The README's "against simple baselines" rows, weakest first, all on feature set (b).
+SIMPLE_BASELINES_LABELS = {
+    ("random", "all"): "Random ranking",  # uses no features at all
+    ("one_feature_rule", "all"): "One-feature rule (b)",
+    ("logreg", "all"): "Logistic regression (b)",
+    ("xgboost", "all"): "XGBoost (b)",
+}
+
+
+def simple_baselines_table(finals: pd.DataFrame, k: int) -> str:
+    """Trained models against random ranking and the best one-feature rule (D-047).
+
+    "Illicit in the top K" is precision@K times K: the average number of real cases among an
+    investigator's K alerts per time step. "× random" divides each model's precision@K by
+    random ranking's, both as means over seeds.
+    """
+
+    def rows(key):
+        model, fs = key
+        return finals[(finals["tags.model"] == model) & (finals["tags.feature_set"] == fs)]
+
+    random_rows = rows(("random", "all"))
+    if random_rows.empty:
+        raise ValueError("No random-ranking runs on feature set (b); run the baselines first")
+    random_pk = random_rows[f"metrics.test_precision_at_{k}"].mean()
+    header = ["Model", "Test PR-AUC", f"Precision@{k}", f"Illicit in the top {k}", "× random"]
+    lines = ["| " + " | ".join(header) + " |", "|" + "---|" * len(header)]
+    for key, label in SIMPLE_BASELINES_LABELS.items():
+        g = rows(key)
+        if g.empty:
+            continue
+        pk = g[f"metrics.test_precision_at_{k}"]
+        cells = [
+            label,
+            mean_std(g["metrics.test_pr_auc"]),
+            mean_std(pk),
+            f"{pk.mean() * k:.1f}",
+            f"{pk.mean() / random_pk:.1f}×",
+        ]
         lines.append("| " + " | ".join(cells) + " |")
     return "\n".join(lines)
 

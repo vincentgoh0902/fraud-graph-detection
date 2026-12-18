@@ -7,6 +7,8 @@ Each block sits between <!-- name:start --> and <!-- name:end --> markers. Every
 from MLflow; nothing in those blocks is edited by hand.
 
 README.md:
+    simple-baselines  trained models against random ranking and the best one-feature
+                    rule (D-047)
     headline        the summary table: XGBoost (b) against the best graph-feature model,
                     the best GNN and the hybrid, with paired-bootstrap intervals (D-024)
 
@@ -57,6 +59,7 @@ from fraudgraph.evaluation.report import (
     per_step_table,
     replace_between_markers,
     results_tables,
+    simple_baselines_table,
 )
 from fraudgraph.evaluation.runs import (
     Pair,
@@ -341,6 +344,15 @@ def main() -> int:
         ),
     )
     text = replace_between_markers(results.read_text(), block, "baselines")
+    block = (
+        simple_baselines_table(latest_finals(base_runs), k)
+        + f"\n\nTest steps 35–49, all on feature set (b); mean ± std over seeds (one run for"
+        f" deterministic models). Illicit in the top {k}: precision@{k} × {k}, the average"
+        f" number of real cases among an investigator's {k} alerts per time step. × random:"
+        f" precision@{k} divided by random ranking's."
+    )
+    readme_text = replace_between_markers(readme_text, block, "simple-baselines")
+    print(block)
 
     graph_runs = runs_of(graph_cfg["experiment"])
     if not graph_runs.empty:
