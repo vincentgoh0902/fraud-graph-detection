@@ -720,3 +720,31 @@ review capacity, not the cost ratio, is the binding constraint. After the shutdo
 policy costs more than flagging nothing.
 **Limits.** Alerts count labelled transactions only (D-015), so a real queue would be
 longer. The costs are relative; no money figure is implied.
+
+## D-050: The demo leads with what the model catches, not with F1
+**Context.** The first version of the static demo (D-043 to D-045) mirrored the dashboard:
+an F1 line per step, a tour, an alert queue, transaction detail and a communities page.
+Looked at as a reader would, it hid the project's main finding. F1 falling to near zero
+does not say that the queue keeps raising hundreds of confident flags a step, which is
+what makes the failure dangerous: nothing in the model's own output warns anyone.
+**Decision.**
+- The overview shows, per test step, labelled illicit transactions split into caught and
+  missed (caught = recall × labelled illicit, both from the logged test metrics), with the
+  flags raised underneath, and the steps after the shutdown shaded. Three figures sit above
+  it: share caught before, share caught after, and flags raised after. Every bar opens that
+  step's queue. The full per-step table stays one click away.
+- The alert queue gains a step strip (share caught per step), a one-line summary of the
+  step, and each alert's direct neighbours and how many of them are flagged. The constant
+  "flagged" and "label not shipped" columns are gone; one note says labels are not shipped.
+- The transaction page puts the score, the decision, the rank in its step and the step
+  first, names the largest push towards illicit in words, and draws the neighbourhood at
+  2 hops by default. The graph is drawn at its natural size and cropped to its nodes: the
+  build lays every neighbourhood out on the same large canvas, so a 3-node one used to be
+  three dots in an empty square.
+- The communities page is removed. Louvain communities on this data are close to whole
+  steps (D-023), so it showed little; old `#/patterns/...` links open the alert queue.
+**Why.** The demo is the first thing a reviewer opens. It should show the finding, the
+before-and-after collapse, in one screen, and let them check it down to a single alert.
+**Not changed.** The data files, the leak check and the parity tests: the views only
+compute counts from fields already shipped.
+
